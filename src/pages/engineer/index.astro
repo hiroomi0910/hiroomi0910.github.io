@@ -41,10 +41,15 @@ const archName = (ep: (typeof architecture.edges)[number]['from']) =>
 const flows = architecture.edges.map(
   (e) => `${archName(e.from)} → ${archName(e.to)}${e.label ? `（${e.label}）` : ''}`,
 );
-// 経歴の期間（例: 2016〜2018）を年ごとに分ける。年は <time> で囲み、「〜」は読み上げで「から」と読ませる
+// 経歴の期間（例: 2016〜2018、2018〜）を年ごとに分ける。年は <time> で囲み、「〜」は読み上げで「から」と読ませる。
+// 終了年がないものは「現在」までとし、年数はビルドした年（日本時間）で数える（毎日ビルドし直すので年が変われば更新される）
+const buildYear = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Tokyo', year: 'numeric' }).format(new Date()));
 const periodYears = (period: string) => {
-  const m = period.match(/^(\d{4})\s*[〜~～-]\s*(\d{4})$/);
-  return m ? { from: m[1]!, to: m[2]! } : null;
+  const m = period.match(/^(\d{4})\s*[〜~～-]\s*(\d{4})?$/);
+  if (!m) return null;
+  const from = m[1]!;
+  const to = m[2] ?? null;
+  return { from, to, span: (to ? Number(to) : buildYear) - Number(from) };
 };
 
 const dateFormat = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'long', day: 'numeric' });
@@ -164,10 +169,13 @@ const serifText = [
                   <span class="timeline-period">
                     {years ? (
                       <>
-                        <time datetime={years.from}>{years.from}</time>
-                        <span aria-hidden="true">〜</span>
-                        <span class="visually-hidden">から</span>
-                        <time datetime={years.to}>{years.to}</time>
+                        <span class="timeline-range">
+                          <time datetime={years.from}>{years.from}</time>
+                          <span aria-hidden="true">〜</span>
+                          <span class="visually-hidden">から</span>
+                          {years.to ? <time datetime={years.to}>{years.to}</time> : '現在'}
+                        </span>
+                        {years.span > 0 && <span class="timeline-span">約{years.span}年</span>}
                       </>
                     ) : (
                       t.period
@@ -176,6 +184,12 @@ const serifText = [
                   <span class="timeline-marker" aria-hidden="true"></span>
                   <div class="timeline-body">
                     <p class="timeline-summary">{t.summary}</p>
+                    {t.link && (
+                      <a class="timeline-link" href={t.link.href}>
+                        {t.link.label}
+                        <span aria-hidden="true">↑</span>
+                      </a>
+                    )}
                     <Tags items={t.tech} label="使用技術" />
                   </div>
                 </li>
@@ -543,7 +557,10 @@ const serifText = [
   .timeline {
     --rail: 2px;
     --dot: 13px;
-    --dot-top: 27px;
+    --pad-top: 18px;
+    --pad-bottom: 28px;
+    /* 点の中心を期間の 1 行目（14px × 行間 1.9 の中央）にそろえる */
+    --dot-top: calc(var(--pad-top) + 13px);
     list-style: none;
     margin: 0;
     padding: 0;
@@ -551,20 +568,29 @@ const serifText = [
 
   .timeline-item {
     display: grid;
-    grid-template-columns: 7.5em var(--dot) minmax(0, 1fr);
+    grid-template-columns: 11em var(--dot) minmax(0, 1fr);
     grid-template-areas: 'period marker body';
     column-gap: 20px;
   }
 
   .timeline-period {
     grid-area: period;
-    padding: 18px 0 28px;
+    padding: var(--pad-top) 0 var(--pad-bottom);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: baseline;
+    gap: 0 10px;
     font-size: 14px;
     color: var(--color-muted);
     letter-spacing: 0.04em;
     line-height: 1.9;
     font-variant-numeric: tabular-nums;
-    text-align: right;
+  }
+
+  .timeline-span {
+    font-size: 12px;
+    letter-spacing: 0.02em;
   }
 
   /* 縦のライン（項目の高さいっぱい）と点。forced-colors でも消えないよう background ではなく border で描く */
@@ -606,15 +632,27 @@ const serifText = [
 
   /* いちばん新しい項目は塗りつぶした点 */
   .timeline-item:first-child .timeline-marker::after {
-    border-width: calc(var(--dot) / 2);
+    border-width: 7px;
+    background: var(--color-accent);
   }
 
   .timeline-body {
     grid-area: body;
-    padding: 18px 0 28px;
+    padding: var(--pad-top) 0 var(--pad-bottom);
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: 10px;
+  }
+
+  /* タッチ領域 44px を保ちつつ、上下の余白は詰める */
+  .timeline-link {
+    min-height: 44px;
+    margin: -10px 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
   }
 
   .timeline-summary {
@@ -847,22 +885,32 @@ const serifText = [
       grid-template-columns: minmax(0, 1fr);
     }
 
-    /* 狭い画面: ライン｜期間＋内容 の 2 列 */
+    /* 狭い画面: ライン｜期間＋内容 の 2 列。縦に長くなりすぎないよう余白と行間を詰める */
+    .timeline {
+      --pad-top: 10px;
+      --pad-bottom: 16px;
+    }
+
     .timeline-item {
       grid-template-columns: var(--dot) minmax(0, 1fr);
       grid-template-areas:
         'marker period'
         'marker body';
-      column-gap: 16px;
+      column-gap: 14px;
     }
 
     .timeline-period {
-      padding: 18px 0 0;
-      text-align: left;
+      justify-content: flex-start;
+      padding-bottom: 0;
     }
 
     .timeline-body {
-      padding: 4px 0 28px;
+      padding-top: 2px;
+      gap: 8px;
+    }
+
+    .timeline-summary {
+      line-height: 1.75;
     }
 
     .skill-row {

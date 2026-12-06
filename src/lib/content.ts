@@ -53,7 +53,16 @@ export const projectsSchema = z
   .min(1);
 
 export const timelineSchema = z
-  .array(z.object({ period: text, summary: text, tech: z.array(text).default([]) }))
+  .array(
+    z.object({
+      // 「2016〜2018」または「2018〜」（終了年なし＝現在まで）
+      period: z.string().regex(/^\d{4}\s*[〜~～-]\s*(\d{4})?$/, '期間は「2016〜2018」か「2018〜」の形で書く'),
+      summary: text,
+      tech: z.array(text).default([]),
+      // ページ内のセクションへのリンク（例: #projects）
+      link: z.object({ label: text, href: z.string().regex(/^#[a-z0-9-]+$/) }).optional(),
+    }),
+  )
   .min(1);
 
 export const personalProjectsSchema = z
