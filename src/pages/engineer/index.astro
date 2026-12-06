@@ -41,6 +41,12 @@ const archName = (ep: (typeof architecture.edges)[number]['from']) =>
 const flows = architecture.edges.map(
   (e) => `${archName(e.from)} → ${archName(e.to)}${e.label ? `（${e.label}）` : ''}`,
 );
+// 経歴の期間（例: 2016〜2018）を年ごとに分ける。年は <time> で囲み、「〜」は読み上げで「から」と読ませる
+const periodYears = (period: string) => {
+  const m = period.match(/^(\d{4})\s*[〜~～-]\s*(\d{4})$/);
+  return m ? { from: m[1]!, to: m[2]! } : null;
+};
+
 const dateFormat = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'long', day: 'numeric' });
 const isoDate = (iso: string) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date(iso));
 
@@ -148,17 +154,33 @@ const serifText = [
         </Section>
 
         <Section {...sec('career')}>
-          <ol class="timeline">
+          <p class="timeline-note" id="career-order">新しい順</p>
+          <ol class="timeline" aria-describedby="career-order">
             {
-              timeline.map((t) => (
+              timeline.map((t) => {
+                const years = periodYears(t.period);
+                return (
                 <li class="timeline-item">
-                  <span class="timeline-period">{t.period}</span>
+                  <span class="timeline-period">
+                    {years ? (
+                      <>
+                        <time datetime={years.from}>{years.from}</time>
+                        <span aria-hidden="true">〜</span>
+                        <span class="visually-hidden">から</span>
+                        <time datetime={years.to}>{years.to}</time>
+                      </>
+                    ) : (
+                      t.period
+                    )}
+                  </span>
+                  <span class="timeline-marker" aria-hidden="true"></span>
                   <div class="timeline-body">
                     <p class="timeline-summary">{t.summary}</p>
                     <Tags items={t.tech} label="使用技術" />
                   </div>
                 </li>
-              ))
+                );
+              })
             }
           </ol>
         </Section>
@@ -511,29 +533,85 @@ const serifText = [
     gap: 20px;
   }
 
+  /* 経歴: 期間｜縦のライン（点）｜内容 の 3 列。ラインと点は飾り（aria-hidden）で、中身は <ol> のまま読める */
+  .timeline-note {
+    margin: 0 0 12px;
+    font-size: 13px;
+    color: var(--color-muted);
+  }
+
   .timeline {
+    --rail: 2px;
+    --dot: 13px;
+    --dot-top: 27px;
     list-style: none;
     margin: 0;
     padding: 0;
-    border-top: 1px solid var(--color-line);
   }
 
   .timeline-item {
     display: grid;
-    grid-template-columns: 9em minmax(0, 1fr);
-    gap: 8px 20px;
-    padding: 20px 0;
-    border-bottom: 1px solid var(--color-line);
+    grid-template-columns: 7.5em var(--dot) minmax(0, 1fr);
+    grid-template-areas: 'period marker body';
+    column-gap: 20px;
   }
 
   .timeline-period {
+    grid-area: period;
+    padding: 18px 0 28px;
     font-size: 14px;
     color: var(--color-muted);
     letter-spacing: 0.04em;
     line-height: 1.9;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  /* 縦のライン（項目の高さいっぱい）と点。forced-colors でも消えないよう background ではなく border で描く */
+  .timeline-marker {
+    grid-area: marker;
+    position: relative;
+  }
+
+  .timeline-marker::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc((var(--dot) - var(--rail)) / 2);
+    border-left: var(--rail) solid var(--color-line-hover);
+  }
+
+  .timeline-item:first-child .timeline-marker::before {
+    top: var(--dot-top);
+  }
+
+  .timeline-item:last-child .timeline-marker::before {
+    bottom: auto;
+    height: var(--dot-top);
+  }
+
+  .timeline-marker::after {
+    content: '';
+    position: absolute;
+    top: calc(var(--dot-top) - var(--dot) / 2);
+    left: 0;
+    width: var(--dot);
+    height: var(--dot);
+    box-sizing: border-box;
+    border: 3px solid var(--color-accent);
+    border-radius: 50%;
+    background: var(--color-bg);
+  }
+
+  /* いちばん新しい項目は塗りつぶした点 */
+  .timeline-item:first-child .timeline-marker::after {
+    border-width: calc(var(--dot) / 2);
   }
 
   .timeline-body {
+    grid-area: body;
+    padding: 18px 0 28px;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -765,9 +843,26 @@ const serifText = [
       scrollbar-width: thin;
     }
 
-    .skill-row,
-    .timeline-item {
+    .skill-row {
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* 狭い画面: ライン｜期間＋内容 の 2 列 */
+    .timeline-item {
+      grid-template-columns: var(--dot) minmax(0, 1fr);
+      grid-template-areas:
+        'marker period'
+        'marker body';
+      column-gap: 16px;
+    }
+
+    .timeline-period {
+      padding: 18px 0 0;
+      text-align: left;
+    }
+
+    .timeline-body {
+      padding: 4px 0 28px;
     }
 
     .skill-row {
